@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+#
+# bin/add-user — register a new SSH user in this repo.
+#
+# Copies a public key into keys/<username>.pub and renders an install
+# script into scripts/<username>.sh from script-template.sh.
+#
+# Usage:
+#   bin/add-user <username> <path-to-public-key.pub>
+#
+# Example:
+#   bin/add-user alice ~/.ssh/id_ed25519.pub
+#
+# After running, commit and push, then install on a machine with:
+#   curl -fsSL https://raw.githubusercontent.com/rosswickman/create-ssh-user-key/master/scripts/<username>.sh | sudo bash
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TEMPLATE="${REPO_ROOT}/script-template.sh"
+
+usage() {
+  echo "Usage: $0 <username> <path-to-public-key.pub>" >&2
+  exit 1
+}
+
+[[ $# -eq 2 ]] || usage
+username="$1"
+keypath="$2"
+
+[[ "${username}" =~ ^[a-z_][a-z0-9_-]*$ ]] \
+  || { echo "ERROR: invalid username '${username}'." >&2; exit 1; }
+[[ -f "${keypath}" ]] \
+  || { echo "ERROR: key file not found: ${keypath}" >&2; exit 1; }
+grep -Eq '^(ssh-(rsa|ed25519|dss)|ecdsa-sha2-)' "${keypath}" \
+  || { echo "ERROR: ${keypath} does not look like an SSH public key." >&2; exit 1; }
+
+# Refuse anything that looks like a PRIVATE key.
+if grep -q 'PRIVATE KEY' "${keypath}"; then
+  echo "ERROR: ${keypath} contains a PRIVATE key. Only commit public (.pub) keys." >&2
+  exit 1
+fi
+
+install -d "${REPO_ROOT}/keys" "${REPO_ROOT}/scripts"
+# --remove-destination deletes an existing target (including a symlink) before
+# copying, so a symlink planted at the destination is replaced rather than
+# followed to write through it to an unintended file.
+cp --remove-destination "${keypath}" "${REPO_ROOT}/keys/${username}.pub"
+sed "s/__USERNAME__/${username}/g" "${TEMPLATE}" > "${REPO_ROOT}/scripts/${username}.sh"
+chmod +x "${REPO_ROOT}/scripts/${username}.sh"
+
+cat <<EOF
+Added user '${username}':
+  keys/${username}.pub
+  scripts/${username}.sh
+
+Next steps:
+  git add keys/${username}.pub scripts/${username}.sh
+  git commit -m "Add ${username}"
+  git push
+
+Then install on a machine:
+  curl -fsSL https://raw.githubusercontent.com/rosswickman/create-ssh-user-key/master/scripts/${username}.sh | sudo bash
+EOF
