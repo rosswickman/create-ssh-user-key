@@ -51,7 +51,9 @@ configure_sudo() {
 
   local sudoers_file="/etc/sudoers.d/90-${USERNAME}"
   log "granting passwordless sudo via ${sudoers_file} ..."
-  printf '%s ALL=(ALL) NOPASSWD:ALL\n' "${USERNAME}" > "${sudoers_file}"
+  # Create the file with restrictive permissions atomically so it is never
+  # momentarily world-readable between creation and chmod.
+  ( umask 0337 && printf '%s ALL=(ALL) NOPASSWD:ALL\n' "${USERNAME}" > "${sudoers_file}" )
   chmod 0440 "${sudoers_file}"
 
   if ! visudo -cf "${sudoers_file}" >/dev/null; then

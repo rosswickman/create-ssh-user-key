@@ -42,7 +42,10 @@ if grep -q 'PRIVATE KEY' "${keypath}"; then
 fi
 
 install -d "${REPO_ROOT}/keys" "${REPO_ROOT}/scripts"
-cp "${keypath}" "${REPO_ROOT}/keys/${username}.pub"
+# --remove-destination deletes an existing target (including a symlink) before
+# copying, so a symlink planted at the destination is replaced rather than
+# followed to write through it to an unintended file.
+cp --remove-destination "${keypath}" "${REPO_ROOT}/keys/${username}.pub"
 sed "s/__USERNAME__/${username}/g" "${TEMPLATE}" > "${REPO_ROOT}/scripts/${username}.sh"
 chmod +x "${REPO_ROOT}/scripts/${username}.sh"
 

@@ -35,6 +35,13 @@ require_root() {
   [[ "$(id -u)" -eq 0 ]] || fail "this script must be run as root (try: sudo bash)."
 }
 
+validate_username() {
+  # Defense in depth: the name is substituted at generation time by
+  # bin/add-user (which validates it), but re-check here so a hand-edited
+  # script can never feed an unexpected value to useradd/sudoers/paths.
+  [[ "${USERNAME}" =~ ^[a-z_][a-z0-9_-]*$ ]] || fail "invalid username '${USERNAME}'."
+}
+
 create_user() {
   if id "${USERNAME}" &>/dev/null; then
     log "user '${USERNAME}' already exists - skipping creation."
@@ -54,7 +61,9 @@ configure_sudo() {
   # directly, and validate it before leaving it in place.
   local sudoers_file="/etc/sudoers.d/90-${USERNAME}"
   log "granting passwordless sudo via ${sudoers_file} ..."
-  printf '%s ALL=(ALL) NOPASSWD:ALL\n' "${USERNAME}" > "${sudoers_file}"
+  # Create the file with restrictive permissions atomically so it is never
+  # momentarily world-readable between creation and chmod.
+  ( umask 0337 && printf '%s ALL=(ALL) NOPASSWD:ALL\n' "${USERNAME}" > "${sudoers_file}" )
   chmod 0440 "${sudoers_file}"
 
   if ! visudo -cf "${sudoers_file}" >/dev/null; then
@@ -98,6 +107,7 @@ install_key() {
 
 main() {
   require_root
+  validate_username
   create_user
   configure_sudo
   install_key
